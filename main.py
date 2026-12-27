@@ -43,6 +43,14 @@ class Camera:
 """Small hand-authored pixel-art style sprites generated at runtime."""
 
 def hero_surface(frame=0, attacking=False):
+    key = (frame % 4, attacking)
+    if key not in _hero_cache:
+        _hero_cache[key] = _make_hero(*key)
+    return _hero_cache[key]
+
+_hero_cache = {}
+
+def _make_hero(frame, attacking):
     s = pygame.Surface((48, 62), pygame.SRCALPHA)
     bob = [0, -1, 0, 1][frame % 4]
     # short cloak
@@ -129,12 +137,12 @@ def draw_background(sf, name, cam):
         strip = pygame.Surface((1, HEIGHT))
         for y in range(HEIGHT):
             strip.set_at((0, y), [int(a+(b-a)*y/HEIGHT) for a, b in zip(top, bottom)])
-        _skies[name] = pygame.transform.scale(strip, (WIDTH, HEIGHT))
+        _skies[name] = pygame.transform.scale(strip, (WIDTH, HEIGHT)).convert()
     sf.blit(_skies[name], (0, 0))
     for r in (74, 60, 46):
         col = [int(a+(255-a)*(80-r)/40) for a in bottom]
         pygame.draw.circle(sf, col, (1040, 190), r)
-    for k, (depth, base, step) in enumerate([(0.15, 470, 260), (0.3, 540, 180), (0.55, 610, 120)]):
+    for k, (depth, base, step) in enumerate([(0.2, 500, 260), (0.45, 590, 180)]):
         col = [int(h*(1-k*0.18)) for h in hill]
         off = int(cam*depth)
         for i in range(off//step-1, (off+WIDTH)//step+2):
@@ -143,7 +151,7 @@ def draw_background(sf, name, cam):
         pygame.draw.rect(sf, col, (0, base-1, WIDTH, HEIGHT-base+1))
     t = pygame.time.get_ticks()/1000
     speed = {"rain": 620, "snow": 70, "ember": -60}.get(name, 18)
-    for i in range(70):
+    for i in range(24):
         x = (i*197 + math.sin(t+i)*20 - cam*0.2) % WIDTH
         y = (i*113 + t*speed) % HEIGHT
         if name == "rain": pygame.draw.line(sf, dot, (x, y), (x-4, y+16), 1)
@@ -602,7 +610,7 @@ class Game:
         running = True
         has_touch = False
         while running:
-            dt = min(self.clock.tick(FPS)/1000.0, 0.033)
+            dt = min(self.clock.tick(FPS)/1000.0, 0.1)
             for event in pygame.event.get():
                 if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
                     has_touch = True
@@ -657,8 +665,10 @@ class Game:
                             self._restart()
                         elif event.key == pygame.K_ESCAPE:
                             self.state = "menu"
-            if self.state == "playing":
-                self._update(dt)
+            steps = max(1, math.ceil(dt*60 - 0.05))
+            for _ in range(steps):
+                if self.state == "playing":
+                    self._update(dt/steps)
             self._draw()
             pygame.display.flip()
             await asyncio.sleep(0)  # let the browser breathe
@@ -808,7 +818,8 @@ class Game:
     def _draw_touch_controls(self):
         # Subtle touch zones: left/right, jump and attack.
         if getattr(self, '_controls', None):
-            self.screen.blit(self._controls, (0, 0))
+            for area in ((20, 550, 270, 165), (850, 550, 370, 165), (1205, 22, 50, 52)):
+                self.screen.blit(self._controls, area[:2], area)
             return
         overlay = self._controls = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         controls = [(85, 630, 62, "◀"), (225, 630, 62, "▶"),
